@@ -7,7 +7,14 @@ const fetcher = (url: string) => fetch(url).then((r) => r.json());
 
 export default function ProductsClient({ slug }: { slug: string }) {
   const [store, setStore] = useState<{ id: string; name: string; slug: string } | null>(null);
-  const { data: products, mutate } = useSWR(store ? `/api/list-products?storeId=${store.id}` : null, fetcher);
+  const { data: products, mutate } = useSWR<Array<{
+    id: string;
+    name: string;
+    pricePaise: number;
+    stock: number;
+    photoUrl?: string;
+    storeId: string;
+  }>>(store ? `/api/list-products?storeId=${store.id}` : null, fetcher);
 
   useEffect(() => {
     (async () => {
@@ -56,7 +63,7 @@ export default function ProductsClient({ slug }: { slug: string }) {
       </div>
 
       <ul className="grid sm:grid-cols-2 md:grid-cols-3 gap-4">
-        {products?.map((p: { id: string; name: string; pricePaise: number; stock: number }) => (
+        {products?.map((p) => (
           <li key={p.id} className="card p-4 space-y-2">
             <div className="font-medium">{p.name}</div>
             <div className="text-sm">₹ {(p.pricePaise / 100).toFixed(2)} • Stock: {p.stock}</div>

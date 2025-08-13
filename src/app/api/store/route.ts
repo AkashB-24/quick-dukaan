@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/db";
+import connectDB from "@/lib/db";
+import Store from "@/lib/models/Store";
 import { z } from "zod";
 import { generateSlug } from "@/lib/slug";
 
@@ -11,8 +12,10 @@ const createStoreSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    await connectDB();
     const json = await req.json();
     const { name, phone, category } = createStoreSchema.parse(json);
+    
     let baseSlug = generateSlug(name);
     if (!baseSlug) baseSlug = generateSlug(category + "-store");
 
@@ -20,18 +23,19 @@ export async function POST(req: NextRequest) {
     let slug = baseSlug;
     let suffix = 0;
     while (true) {
-      const existing = await prisma.store.findUnique({ where: { slug } });
+      const existing = await Store.findOne({ slug });
       if (!existing) break;
       suffix += 1;
       slug = `${baseSlug}-${suffix}`;
     }
 
-    const created = await prisma.store.create({
-      data: { name, phone, category, slug },
-      select: { id: true, name: true, slug: true },
+    const created = await Store.create({ name, phone, category, slug });
+    
+    return NextResponse.json({
+      id: created._id.toString(),
+      name: created.name,
+      slug: created.slug,
     });
-
-    return NextResponse.json(created);
   } catch (err: unknown) {
     console.error(err);
     const message = err instanceof Error ? err.message : "Invalid request";

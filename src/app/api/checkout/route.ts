@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import Razorpay from "razorpay";
-import { prisma } from "@/lib/db";
+import connectDB from "@/lib/db";
+import Store from "@/lib/models/Store";
+import Product from "@/lib/models/Product";
+import Order from "@/lib/models/Order";
 import { z } from "zod";
 
 const schema = z.object({
@@ -13,16 +16,17 @@ const schema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
+    await connectDB();
     const input = schema.parse(await req.json());
-    const store = await prisma.store.findUnique({ where: { slug: input.storeSlug } });
+    const store = await Store.findOne({ slug: input.storeSlug });
     if (!store) return NextResponse.json({ error: "Store not found" }, { status: 404 });
 
-    const products = await prisma.product.findMany({
-      where: { id: { in: input.items.map((i) => i.productId) } },
-      select: { id: true, pricePaise: true },
-    });
-    const idToProduct = new Map<string, { id: string; pricePaise: number }>(
-      products.map((p: { id: string; pricePaise: number }) => [p.id, p] as const)
+    const products = await Product.find({
+      _id: { $in: input.items.map((i) => i.productId) }
+    }).select('_id pricePaise');
+    
+    const idToProduct = new Map<string, { _id: string; pricePaise: number }>(
+      products.map((p) => [p._id.toString(), p] as const)
     );
 
     let total = 0;
@@ -30,19 +34,17 @@ export async function POST(req: NextRequest) {
       const p = idToProduct.get(i.productId);
       if (!p) throw new Error("Invalid product");
       total += p.pricePaise * i.quantity;
-      return { productId: p.id, quantity: i.quantity, unitPricePaise: p.pricePaise };
+      return { productId: p._id, quantity: i.quantity, unitPricePaise: p.pricePaise };
     });
 
-    const order = await prisma.order.create({
-      data: {
-        storeId: store.id,
-        customerPhone: input.customerPhone,
-        customerName: input.customerName,
-        paymentProvider: input.provider,
-        status: "PENDING",
-        totalAmountPaise: total,
-        items: { create: orderItems },
-      },
+    const order = await Order.create({
+      storeId: store._id,
+      customerPhone: input.customerPhone,
+      customerName: input.customerName,
+      paymentProvider: input.provider,
+      status: "PENDING",
+      totalAmountPaise: total,
+      items: orderItems,
     });
 
     if (input.provider === "RAZORPAY") {
@@ -53,13 +55,17 @@ export async function POST(req: NextRequest) {
       const rOrder = await instance.orders.create({
         amount: total,
         currency: "INR",
-        receipt: order.id,
+        receipt: order._id.toString(),
       });
-      await prisma.order.update({ where: { id: order.id }, data: { razorpayOrderId: rOrder.id } });
-      return NextResponse.json({ orderId: order.id, razorpayOrderId: rOrder.id, amount: total });
+      await Order.findByIdAndUpdate(order._id, { razorpayOrderId: rOrder.id });
+      return NextResponse.json({ 
+        orderId: order._id.toString(), 
+        razorpayOrderId: rOrder.id, 
+        amount: total 
+      });
     }
 
-    return NextResponse.json({ orderId: order.id, amount: total });
+    return NextResponse.json({ orderId: order._id.toString(), amount: total });
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : "Invalid";
     return NextResponse.json({ error: errorMessage }, { status: 400 });

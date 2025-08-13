@@ -6,7 +6,14 @@ const fetcher = (url: string) => fetch(url).then((r) => r.json());
 
 export default function CheckoutClient({ slug }: { slug: string }) {
   const { data: store } = useSWR(`/api/get-store?slug=${slug}`, fetcher);
-  const { data: products } = useSWR(() => (store ? `/api/list-products?storeId=${store.id}` : null), fetcher);
+  const { data: products } = useSWR<Array<{
+    id: string;
+    name: string;
+    pricePaise: number;
+    stock: number;
+    photoUrl?: string;
+    storeId: string;
+  }>>(() => (store ? `/api/list-products?storeId=${store.id}` : null), fetcher);
   const [cart, setCart] = useState<Record<string, number>>({});
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
@@ -38,7 +45,7 @@ export default function CheckoutClient({ slug }: { slug: string }) {
     <div className="p-4 max-w-3xl mx-auto space-y-4">
       <h1 className="text-xl font-semibold">Checkout</h1>
       <ul className="space-y-2">
-        {products?.map((p: { id: string; name: string; pricePaise: number }) => (
+        {products?.map((p) => (
           <li key={p.id} className="card p-3 flex items-center justify-between">
             <div>
               <div className="font-medium">{p.name}</div>

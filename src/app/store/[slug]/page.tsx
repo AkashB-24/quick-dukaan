@@ -1,15 +1,16 @@
 import Image from "next/image";
-import { prisma } from "@/lib/db";
+import connectDB from "@/lib/db";
+import Store from "@/lib/models/Store";
+import Product from "@/lib/models/Product";
 import Link from "next/link";
 
 export default async function Storefront({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  const store = await prisma.store.findUnique({
-    where: { slug },
-    include: { products: { orderBy: { createdAt: "desc" } } },
-  });
-
-  if (!store) {
+  
+  await connectDB();
+  const store = await Store.findOne({ slug }).lean();
+  
+  if (!store || Array.isArray(store)) {
     return (
       <div className="p-6">
         <p>Store not found.</p>
@@ -18,6 +19,8 @@ export default async function Storefront({ params }: { params: Promise<{ slug: s
     );
   }
 
+  const products = await Product.find({ storeId: store._id }).sort({ createdAt: -1 }).lean();
+
   return (
     <div className="p-4 sm:p-6 max-w-6xl mx-auto">
       <header className="mb-6">
@@ -25,8 +28,8 @@ export default async function Storefront({ params }: { params: Promise<{ slug: s
         <p className="text-sm text-zinc-500">{store.category}</p>
       </header>
       <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-        {store.products.map((p: { id: string; name: string; pricePaise: number; photoUrl: string | null }) => (
-          <li key={p.id} className="card p-3">
+        {products.map((p) => (
+          <li key={String(p._id)} className="card p-3">
             {p.photoUrl ? (
               <Image src={p.photoUrl} alt={p.name} width={400} height={300} className="w-full h-32 object-cover rounded-md" />
             ) : (

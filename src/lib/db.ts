@@ -1,11 +1,32 @@
-import { PrismaClient } from "@prisma/client";
+import mongoose from 'mongoose';
 
-declare global {
-  var prismaGlobal: PrismaClient | undefined;
+const MONGODB_URI = process.env.MONGODB_URI;
+
+if (!MONGODB_URI) {
+  throw new Error('Please define the MONGODB_URI environment variable inside .env');
 }
 
-export const prisma: PrismaClient = global.prismaGlobal ?? new PrismaClient();
+// At this point, MONGODB_URI is guaranteed to be a string
+const uri = MONGODB_URI;
 
-if (process.env.NODE_ENV !== "production") global.prismaGlobal = prisma;
+let cached: typeof mongoose | null = null;
+
+async function connectDB() {
+  if (cached) {
+    return cached;
+  }
+
+  try {
+    cached = await mongoose.connect(uri, {
+      bufferCommands: false,
+    });
+    return cached;
+  } catch (e) {
+    cached = null;
+    throw e;
+  }
+}
+
+export default connectDB;
 
 
